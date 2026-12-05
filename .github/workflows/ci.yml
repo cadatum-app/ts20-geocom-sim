@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --release --locked
+
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install and run gitleaks CLI (v8.30.1)
+        run: |
+          set -euo pipefail
+          VER="8.30.1"
+          ASSET="gitleaks_${VER}_linux_x64.tar.gz"
+          CHECKSUMS="gitleaks_${VER}_checksums.txt"
+          BASE="https://github.com/gitleaks/gitleaks/releases/download/v${VER}"
+          curl -sSfL "${BASE}/${ASSET}" -o "/tmp/${ASSET}"
+          curl -sSfL "${BASE}/${CHECKSUMS}" -o "/tmp/${CHECKSUMS}"
+          (cd /tmp && sha256sum --ignore-missing -c "${CHECKSUMS}")
+          tar -xzf "/tmp/${ASSET}" -C /tmp gitleaks
+          /tmp/gitleaks version
+          /tmp/gitleaks git -v
